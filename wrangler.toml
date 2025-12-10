@@ -1,0 +1,80 @@
+# Cloudflare Workers Configuration for Shopify MCP Server
+# See: https://developers.cloudflare.com/workers/wrangler/configuration/
+
+name = "shopify-mcp-server"
+main = "build/workers/index.js"  # Compiled output from src/workers/index.ts
+compatibility_date = "2025-10-04"
+compatibility_flags = ["nodejs_compat"]  # Modern format for Node.js compatibility
+
+# Durable Objects configuration for MCP sessions
+# The ShopifyMcp class handles authenticated MCP sessions
+[[durable_objects.bindings]]
+name = "MCP_OBJECT"
+class_name = "ShopifyMcp"
+script_name = "shopify-mcp-server"
+
+# Migrations for Durable Objects
+# This creates the SQLite storage for the ShopifyMcp class
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ShopifyMcp"]
+
+# KV namespace for OAuth state management
+# SETUP INSTRUCTIONS:
+# 1. Create production namespace:  wrangler kv:namespace create "OAUTH_KV"
+# 2. Create preview namespace:     wrangler kv:namespace create "OAUTH_KV" --preview
+# 3. Copy the IDs from the output and paste them below
+# 4. Example output:
+#    { binding = "OAUTH_KV", id = "abc123..." }
+#    { binding = "OAUTH_KV", preview_id = "xyz789..." }
+[[kv_namespaces]]
+binding = "OAUTH_KV"  # Changed from OAUTH_STATE_KV to match CF OAuth library expectations
+id = "" # Fill this in after running: wrangler kv:namespace create "OAUTH_KV"
+preview_id = "" # Fill this in after running: wrangler kv:namespace create "OAUTH_KV" --preview
+
+# Environment variables (non-sensitive)
+# These are safe to commit to version control
+[vars]
+KINDE_DOMAIN = "PASTE_YOUR_KINDE_DOMAIN_HERE"  # e.g., "https://your-business.kinde.com"
+KINDE_AUDIENCE = "PASTE_YOUR_KINDE_DOMAIN_HERE/api"  # Usually your domain + "/api"
+MYSHOPIFY_DOMAIN = "your-store.myshopify.com"  # Your Shopify store domain
+
+# Secrets (sensitive - DO NOT commit)
+# Set these via: wrangler secret put SECRET_NAME
+# - KINDE_CLIENT_ID
+# - KINDE_CLIENT_SECRET
+# - SHOPIFY_ACCESS_TOKEN
+# - ALLOWED_USERS (comma-separated email list)
+# - COOKIE_ENCRYPTION_KEY (generate with: openssl rand -hex 32)
+
+# Build configuration
+[build]
+command = "npm run build"
+
+# Observability settings for better debugging
+[observability]
+enabled = true
+
+# Development server settings
+[dev]
+port = 8788
+local_protocol = "http"
+
+# Development configuration
+[env.development]
+vars = { }
+
+# Production configuration
+[env.production]
+vars = { }
+routes = [
+  # Add your custom domain route here
+  # { pattern = "shopify-mcp.your-domain.com/*", custom_domain = true }
+]
+
+# Usage Models
+# See: https://developers.cloudflare.com/workers/platform/pricing/
+# usage_model = "bundled" # or "unbound" for longer-running requests
+
+# Limits
+# See: https://developers.cloudflare.com/workers/platform/limits/

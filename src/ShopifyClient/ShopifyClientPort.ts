@@ -1131,6 +1131,19 @@ export interface ShopifyClientPort {
     shop: string,
     collectionInput: CollectionUpdateInput
   ): Promise<CollectionUpdateResponse>;
+
+  setOrderCustomer(
+    accessToken: string,
+    shop: string,
+    orderId: string,
+    customerId: string
+  ): Promise<OrderCustomerSetResponse>;
+
+  removeOrderCustomer(
+    accessToken: string,
+    shop: string,
+    orderId: string
+  ): Promise<OrderCustomerRemoveResponse>;
 }
 
 // New type definitions for product management
@@ -1340,4 +1353,30 @@ export type UserError = {
   field?: string[];
   message: string;
   code?: string;
+};
+
+export type OrderCustomerSetResponse = {
+  order: {
+    id: string;
+    name: string;
+    customer?: {
+      id: string;
+      email: string;
+      firstName?: string;
+      lastName?: string;
+    };
+  };
+  userErrors: UserError[];
+};
+
+export type OrderCustomerRemoveResponse = {
+  order: {
+    id: string;
+    name: string;
+    customer?: {
+      id: string;
+      email: string;
+    };
+  };
+  userErrors: UserError[];
 };

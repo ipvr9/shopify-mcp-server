@@ -1,31 +1,49 @@
 {
   "name": "shopify-mcp-server",
-  "version": "1.1.1",
-  "main": "index.js",
+  "version": "2.0.0",
+  "main": "build/index.js",
   "scripts": {
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
-    "build": "tsc && node -e \"require('fs').chmodSync('build/index.js', '755')\""
+    "build": "tsc",
+    "build:local": "tsc && node -e \"require('fs').chmodSync('build/index.js', '755')\"",
+    "build:workers": "tsc -p tsconfig.workers.json",
+    "build:all": "npm run build && npm run build:workers",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "deploy:dry": "wrangler deploy --dry-run"
   },
-  "keywords": [],
+  "keywords": [
+    "mcp",
+    "shopify",
+    "cloudflare-workers",
+    "oauth",
+    "model-context-protocol"
+  ],
   "license": "MIT",
-  "description": "MCP Server for Shopify API, enabling interaction with store data through GraphQL API.",
+  "description": "MCP Server for Shopify API with OAuth authentication. Run locally or deploy to Cloudflare Workers.",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.4.1",
+    "@cloudflare/workers-oauth-provider": "^0.0.11",
+    "@modelcontextprotocol/sdk": "^1.19.1",
+    "agents": "^0.2.8",
     "graphql": "^16.11.0",
-    "graphql-request": "^7.1.2",
-    "zod": "^3.24.1"
+    "hono": "^4.9.9",
+    "jose": "^6.1.0",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250401.0",
     "@types/jest": "^29.5.14",
-    "@types/node": "^22.10.10",
-    "dotenv": "^16.5.0",
+    "@types/node": "^22.18.8",
+    "dotenv": "^16.6.1",
     "jest": "^29.7.0",
-    "ts-jest": "^29.2.5",
-    "typescript": "^5.7.3"
+    "ts-jest": "^29.4.4",
+    "typescript": "^5.9.3",
+    "wrangler": "^3.100.0"
   },
   "type": "module",
   "files": [
-    "build"
+    "build",
+    "src"
   ],
   "bin": {
     "shopify-mcp-server": "./build/index.js"

@@ -2,14 +2,19 @@
 
 > 🔧 This is a fork of the original [shopify-mcp-server](https://github.com/amir-bengherbi/shopify-mcp-server) by Amir Bengherbi.
 
-MCP Server for Shopify API, enabling interaction with store data through GraphQL API. This fork includes additional tools for product and collection management.
+MCP Server for Shopify API, enabling interaction with store data through GraphQL API. This fork includes additional tools for product and collection management, plus **remote deployment with OAuth authentication**.
 
-## What's Different
+## 🚀 What's New in v2.0
 
-This fork adds:
-- Additional tools for product/collection management (see New Tools section below)
-- Uses Shopify GraphQL Admin API version 2025-04
-- Includes automatic GID formatting for IDs
+This major update adds:
+- **🌐 Remote deployment**: Deploy to Cloudflare Workers with OAuth 2.1
+- **🔐 Kinde Auth integration**: Secure multi-user access (easily swappable for other OAuth providers)
+- **📦 Dual-mode operation**: Run locally OR deploy remotely
+- **✨ Updated dependencies**: Latest MCP SDK (1.19.1), TypeScript 5.9, Zod 3.25
+- **🛠️ 25 comprehensive tools**: Enhanced product, collection, customer, and order management
+- **🎯 API version 2025-10**: Uses latest Shopify GraphQL Admin API
+- **📝 Enhanced tool descriptions**: Comprehensive parameter guidance with examples, constraints, and cross-tool references following MCP best practices
+- **📸 AI-guided media handling**: Tool descriptions include detailed guidance enabling AI agents to automatically convert Google Drive share URLs to download URLs, and help users obtain correct OneDrive/SharePoint direct links through step-by-step instructions. Critical for remote Workers deployment where local file access is unavailable, but equally useful for local deployments to streamline the upload workflow.
 
 ## Features
 
@@ -238,59 +243,204 @@ To use this MCP server, you'll need to create a custom app in your Shopify store
 Note: Store your access token securely. It provides access to your store data and should never be shared or committed to version control.
 More details on how to create a Shopify app can be found [here](https://help.shopify.com/en/manual/apps/app-types/custom-apps).
 
-### Usage with Claude Desktop
+## Deployment Options
 
-Since this is a fork, you'll need to run it locally. First clone and build this repository (see Development section below).
+### Option 1: Local Mode (Traditional)
 
-Add to your `claude_desktop_config.json`:
+Best for single-user, local development. No OAuth required.
 
+**Quick Start:**
+```bash
+git clone https://github.com/ipvr9/shopify-mcp-server
+cd shopify-mcp-server
+npm install
+npm run build:local
+```
+
+Add to `claude_desktop_config.json`:
 ```json
 {
   "mcpServers": {
     "shopify": {
       "command": "node",
-      "args": ["/path/to/your/shopify-mcp-server/build/index.js"],
+      "args": ["/path/to/shopify-mcp-server/build/index.js"],
       "env": {
-        "SHOPIFY_ACCESS_TOKEN": "<YOUR_ACCESS_TOKEN>",
-        "MYSHOPIFY_DOMAIN": "<YOUR_SHOP>.myshopify.com"
+        "SHOPIFY_ACCESS_TOKEN": "your_token",
+        "MYSHOPIFY_DOMAIN": "your-store.myshopify.com"
       }
     }
   }
 }
 ```
 
-> **Note**: Replace `/path/to/your/shopify-mcp-server` with the actual path where you cloned this repository.
+### Option 2: Remote Mode (Cloudflare Workers + OAuth)
+
+Best for team access, remote availability, and secure multi-user scenarios.
+
+**Quick Start:**
+```bash
+git clone https://github.com/ipvr9/shopify-mcp-server
+cd shopify-mcp-server
+npm install
+
+# Set up Kinde Auth and configure wrangler.toml
+# See DEPLOYMENT.md for detailed instructions
+
+wrangler deploy
+```
+
+Add to `claude_desktop_config.json`:
+```json
+{
+  "mcpServers": {
+    "shopify": {
+      "url": "https://shopify-mcp.YOUR_SUBDOMAIN.workers.dev/mcp",
+      "authorization": {
+        "type": "oauth2",
+        "authorization_url": "https://shopify-mcp.YOUR_SUBDOMAIN.workers.dev/oauth/authorize",
+        "token_url": "https://shopify-mcp.YOUR_SUBDOMAIN.workers.dev/oauth/token"
+      }
+    }
+  }
+}
+```
+
+**📖 See [DEPLOYMENT.md](./DEPLOYMENT.md) for complete setup instructions.**
+
+## 📸 Media Upload for Remote Deployment
+
+When running on Cloudflare Workers (remote deployment), the server cannot access local files. Images must be publicly accessible via URL.
+
+### Supported Image Sources
+- ✅ **Direct URLs**: `https://example.com/image.jpg`
+- ✅ **Notion**: Public page images (automatic S3 URLs)
+- ✅ **CDNs**: Imgur, Cloudinary, ImageKit
+- ✅ **Google Drive**: Share URLs automatically converted
+- ✅ **OneDrive/SharePoint**: "View original" direct links
+
+### Google Drive Auto-Conversion
+The AI agent automatically converts Google Drive share URLs:
+
+**Share URL (from "Get link"):**
+```
+https://drive.google.com/file/d/ABC123xyz456/view
+```
+
+**Auto-converts to download URL:**
+```
+https://drive.usercontent.google.com/uc?id=ABC123xyz456&export=download
+```
+
+Just provide the share URL - the `create-product-media` tool handles conversion automatically.
+
+### OneDrive/SharePoint Setup
+1. Open the file in OneDrive/SharePoint web interface
+2. Click the info (ℹ️) button in the top right
+3. Select "View original" from the dropdown
+4. Copy the direct file URL provided
+
+**Example direct URL:**
+```
+https://yoursite.sharepoint.com/personal/user/Documents/image.png
+```
+
+See the `create-product-media` tool description for complete details and troubleshooting.
+
+## ⚡ API Rate Limits
+
+Shopify uses cost-based rate limiting for GraphQL queries:
+- **Bucket size**: 1000 cost points
+- **Refill rate**: 50 points/second
+- **Simple queries**: ~5-10 cost (e.g., get single product)
+- **Bulk operations**: ~50-100 cost (e.g., create 50 variants)
+
+The server automatically handles rate limit errors (`ShopifyRateLimitingError`). If you encounter rate limiting:
+1. The error includes current cost and available points
+2. Wait 20-30 seconds for the bucket to refill
+3. Reduce batch sizes or query complexity if hitting limits frequently
+
+For more details, see [Shopify's rate limit documentation](https://shopify.dev/docs/api/usage/rate-limits).
+
+## Swapping OAuth Providers
+
+While this server uses Kinde Auth by default, it's architected to make swapping OAuth providers straightforward:
+
+1. **Update environment variables** in `wrangler.toml` (domain, client ID, audience)
+2. **Modify three files**:
+   - `src/workers/oauth-provider.ts` - Token exchange URLs (look for "REPLACE THIS SECTION")
+   - `src/workers/auth-middleware.ts` - JWKS endpoint and claims validation
+   - `wrangler.toml` - Environment variable names
+3. **Redeploy**: `wrangler deploy`
+
+Supported providers: Any OAuth 2.1 provider with PKCE and JWT support (Auth0, Okta, Supabase, etc.)
 
 ## Development
 
-1. Clone the repository
-2. Install dependencies:
+### Local Development
+
 ```bash
+# Clone and install
+git clone https://github.com/ipvr9/shopify-mcp-server
+cd shopify-mcp-server
 npm install
-```
-3. Create a `.env` file:
-```
+
+# Create .env file
+cat > .env << EOF
 SHOPIFY_ACCESS_TOKEN=your_access_token
 MYSHOPIFY_DOMAIN=your-store.myshopify.com
-```
-4. Build the project:
-```bash
-npm run build
-```
-5. Run tests:
-```bash
+EOF
+
+# Build for local use
+npm run build:local
+
+# Run tests
 npm test
+```
+
+### Workers Development
+
+```bash
+# Build for Workers
+npm run build
+
+# Test locally with Wrangler
+npm run dev
+
+# Deploy to Cloudflare
+npm run deploy
 ```
 
 ## Dependencies
 
-- @modelcontextprotocol/sdk - MCP protocol implementation
-- graphql-request - GraphQL client for Shopify API
-- zod - Runtime type validation
+### Core
+- `@modelcontextprotocol/sdk` (^1.19.1) - MCP protocol implementation
+- `zod` (^3.25.76) - Runtime type validation
+- `graphql` (^16.11.0) - GraphQL type definitions
+
+### Workers (Remote Mode)
+- `jose` (^5.9.6) - JWT verification
+- `wrangler` (^3.100.0) - Cloudflare Workers CLI
+- `@cloudflare/workers-types` (^4.20250401.0) - TypeScript types
+
+## Architecture
+
+### Local Mode
+```
+Claude Desktop → stdio → MCP Server → Shopify GraphQL API
+```
+
+### Remote Mode
+```
+Claude Desktop → HTTPS + OAuth → Cloudflare Workers → Shopify GraphQL API
+                      ↓
+                 Kinde Auth (JWT validation)
+                      ↓
+                 KV State Storage
+```
 
 ## API Version
 
-This server uses Shopify GraphQL Admin API version **2025-04**.
+This server uses Shopify GraphQL Admin API version **2025-10**.
 
 ## Contributing
 

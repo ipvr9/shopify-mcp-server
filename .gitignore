@@ -1,10 +1,38 @@
+# Environment files
 .env
+.env.local
+.dev.vars
+
+# Dependencies
 node_modules
+
+# Build output
 build
+dist
+
+# Wrangler
+.wrangler/
+wrangler.toml.backup
+
+# Documentation (exclude all except key files)
 *.md
+!README.md
 !CLAUDE.md
 !AGENTS.md
+!DEPLOYMENT.md
+!LICENSE.md
+
+# Test files
 test-*.js
+
+# Project directories
 /requirements/
 .claude/
 .conductor/
+
+# macOS
+.DS_Store
+
+# IDE
+.vscode/
+.idea/

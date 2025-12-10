@@ -64,8 +64,15 @@ import {
   CollectionUpdateInput,
   CollectionUpdateResponse,
   UserError,
+  OrderCustomerSetResponse,
+  OrderCustomerRemoveResponse,
 } from "./ShopifyClientPort.js";
-import { gql } from "graphql-request";
+
+function gql(strings: TemplateStringsArray, ...values: any[]): string {
+  return strings.reduce((result, str, i) => {
+    return result + str + (values[i] || '');
+  }, '');
+}
 
 const productImagesFragment = gql`
   src
@@ -120,7 +127,7 @@ const productFragment = gql`
 export class ShopifyClient implements ShopifyClientPort {
   private readonly logger = console;
 
-  private SHOPIFY_API_VERSION = "2025-04";
+  private SHOPIFY_API_VERSION = "2025-10";
 
   static getShopifyOrdersNextPage(link: Maybe<string>): string | undefined {
     if (!link) return;
@@ -171,7 +178,7 @@ export class ShopifyClient implements ShopifyClientPort {
       });
 
       if (!response.ok) {
-        const responseData = await response
+        const responseData: any = await response
           .json()
           .catch(() => response.statusText);
         const responseError =
@@ -187,7 +194,7 @@ export class ShopifyClient implements ShopifyClientPort {
         });
       }
 
-      const responseData = await response.json();
+      const responseData = await response.json() as T;
       return {
         data: responseData,
         headers: response.headers,
@@ -247,7 +254,7 @@ export class ShopifyClient implements ShopifyClientPort {
         body: JSON.stringify({ query, variables }),
       });
 
-      const responseData = await response.json();
+      const responseData: any = await response.json();
 
       if (!response.ok || responseData?.errors) {
         // Enhanced error logging for debugging
@@ -260,7 +267,7 @@ export class ShopifyClient implements ShopifyClientPort {
           responseData,
           headers: Object.fromEntries(response.headers.entries())
         });
-        
+
         const error = new Error("Shopify GraphQL Error");
         throw Object.assign(error, {
           response: { data: responseData, status: response.status },
@@ -268,7 +275,7 @@ export class ShopifyClient implements ShopifyClientPort {
       }
 
       return {
-        data: responseData,
+        data: responseData as T,
         headers: response.headers,
       };
     } catch (error: any) {
@@ -2722,5 +2729,22 @@ export class ShopifyClient implements ShopifyClientPort {
       case ShopifyWebhookTopic.ORDERS_UPDATED:
         return ShopifyWebhookTopicGraphql.ORDERS_UPDATED;
     }
+  }
+
+  async setOrderCustomer(
+    accessToken: string,
+    shop: string,
+    orderId: string,
+    customerId: string
+  ): Promise<OrderCustomerSetResponse> {
+    throw new Error("Not implemented yet - see API_UPDATE_SUMMARY.md");
+  }
+
+  async removeOrderCustomer(
+    accessToken: string,
+    shop: string,
+    orderId: string
+  ): Promise<OrderCustomerRemoveResponse> {
+    throw new Error("Not implemented yet - see API_UPDATE_SUMMARY.md");
   }
 }

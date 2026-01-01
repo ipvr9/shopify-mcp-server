@@ -49,7 +49,7 @@ MYSHOPIFY_DOMAIN = "your-store.myshopify.com"  # Your Shopify store domain
 
 # Build configuration
 [build]
-command = "npm run build"
+command = "npm run build:workers"
 
 # Observability settings for better debugging
 [observability]

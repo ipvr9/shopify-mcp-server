@@ -6,11 +6,12 @@ This file provides guidance for coding agents working in this repository.
 
 ## Project Overview
 
-This is a dual-mode Model Context Protocol (MCP) server for Shopify Admin API (v2025-10):
+This is a multi-platform Model Context Protocol (MCP) server for Shopify Admin API (v2025-10):
 - **Local Mode**: Traditional stdio-based MCP server for local Claude Desktop
-- **Remote Mode**: OAuth 2.1 protected server deployable to Cloudflare Workers with Kinde Auth
+- **Vercel Mode**: Next.js 16 App Router with `mcp-handler` for Poke.com compatibility
+- **Workers Mode**: Cloudflare Workers with OAuth 2.1 and Kinde Auth
 
-The codebase is architected to support both deployment modes while maintaining a single source of truth for Shopify API interactions.
+The codebase uses a unified architecture with shared tools across all platforms.
 
 ## Essential Commands
 
@@ -29,21 +30,31 @@ npx jest src/__tests__/ShopifyClient.test.ts
 node test-mcp.js
 ```
 
+### Vercel Mode
+```bash
+# Run development server
+npm run dev:vercel
+
+# Build for production
+next build
+
+# Deploy to Vercel
+vercel deploy
+```
+
 ### Workers Mode
 ```bash
 # Build for Cloudflare Workers
-npm run build
+npm run build:workers
 
 # Test locally with Wrangler
-npm run dev
-# OR: wrangler dev
+npm run dev:workers
 
 # Deploy to Cloudflare
-npm run deploy
-# OR: wrangler deploy
+npm run deploy:workers
 
 # Deploy dry run (validate without deploying)
-npm run deploy:dry
+npm run deploy:workers:dry
 
 # View live logs
 wrangler tail
@@ -59,20 +70,45 @@ wrangler secret list
 
 ## Architecture
 
-### Local Mode (src/)
-- **src/index.ts**: Main stdio-based MCP server entry point. Registers 25 Shopify tools and manages server lifecycle.
-- **src/ShopifyClient/ShopifyClient.ts**: Core client class (2726 lines) handling all Shopify GraphQL API interactions.
-- **src/ShopifyClient/ShopifyClientPort.ts**: Type definitions and interfaces for Shopify data structures, errors, and GraphQL operations.
-
-### Workers Mode (src/workers/)
-- **src/workers/worker.ts**: Cloudflare Workers entry point with OAuth routing and protected MCP endpoints.
-- **src/workers/oauth-provider.ts**: OAuth 2.1 with PKCE implementation for Kinde Auth (easily swappable).
-- **src/workers/auth-middleware.ts**: JWT validation middleware using `jose` library.
-- **src/workers/types.ts**: TypeScript interfaces for Workers environment bindings.
-- **src/workers/graphql-fetch.ts**: Lightweight GraphQL client using native fetch (Workers-compatible).
+### Directory Structure
+```
+shopify-mcp-server/
+├── src/
+│   ├── local/                  # Local stdio entry point
+│   │   └── index.ts
+│   ├── shared/                 # Cross-platform shared code
+│   │   ├── auth/
+│   │   │   └── jwt-validator.ts  # Kinde JWT validation (jose)
+│   │   └── shopify-tools.ts    # Tool registration for all platforms
+│   ├── ShopifyClient/          # Core Shopify API client
+│   │   ├── ShopifyClient.ts    # GraphQL API interactions
+│   │   └── ShopifyClientPort.ts # Type definitions
+│   └── workers/                # Cloudflare Workers implementation
+│       ├── worker.ts           # Workers entry point
+│       ├── oauth-provider.ts   # OAuth 2.1 with PKCE
+│       ├── auth-middleware.ts  # JWT validation middleware
+│       └── types.ts            # Workers environment types
+├── app/                        # Next.js App Router (Vercel)
+│   ├── api/
+│   │   └── mcp/route.ts        # MCP endpoint with OAuth
+│   ├── .well-known/
+│   │   └── oauth-protected-resource/route.ts
+│   ├── layout.tsx
+│   └── page.tsx
+├── config/                     # TypeScript configurations
+│   ├── tsconfig.base.json
+│   └── tsconfig.local.json
+├── tsconfig.json               # Root config (Next.js)
+├── tsconfig.workers.json       # Workers-specific config
+├── next.config.mjs             # Next.js configuration
+├── vercel.json                 # Vercel deployment config
+└── wrangler.toml               # Cloudflare Workers config
+```
 
 ### Shared Components
-All Shopify API logic in ShopifyClient is shared between both modes. The server communicates with Shopify exclusively through GraphQL queries and mutations, formatting all IDs as Global IDs (GIDs) automatically.
+- **src/shared/shopify-tools.ts**: `registerShopifyTools()` function registers all 25 Shopify tools to any MCP server instance
+- **src/shared/auth/jwt-validator.ts**: Cross-platform Kinde JWT validation using `jose` library
+- **src/ShopifyClient/**: Core Shopify GraphQL API client shared by all modes
 
 ## Environment Configuration
 
@@ -81,6 +117,16 @@ Create a `.env` file:
 ```env
 SHOPIFY_ACCESS_TOKEN=your_shopify_admin_token
 MYSHOPIFY_DOMAIN=your-store.myshopify.com
+```
+
+### Vercel Mode
+Set in Vercel dashboard or `.env.local`:
+```env
+SHOPIFY_ACCESS_TOKEN=your_shopify_admin_token
+MYSHOPIFY_DOMAIN=your-store.myshopify.com
+KINDE_DOMAIN=https://your-business.kinde.com
+KINDE_AUDIENCE=your_api_audience
+ALLOWED_USERS=user1@example.com,user2@example.com  # Optional
 ```
 
 ### Workers Mode
@@ -117,11 +163,17 @@ Tests use Jest with ts-jest for TypeScript support. The test suite is located in
 
 ## MCP Tool Implementation Pattern
 
-Each MCP tool follows this pattern in index.ts:
+Tools are registered via `registerShopifyTools()` in `src/shared/shopify-tools.ts`:
 1. Parse and validate input using Zod schemas
 2. Call appropriate ShopifyClient method
 3. Format response data (products use custom formatters)
 4. Return structured JSON responses
+
+When adding new Shopify tools:
+1. Add the tool to `src/shared/shopify-tools.ts`
+2. Implement the API logic in `src/ShopifyClient/ShopifyClient.ts`
+3. Define types in `src/ShopifyClient/ShopifyClientPort.ts`
+4. All platforms automatically inherit the new tool
 
 ## GraphQL ID Formatting
 
@@ -131,33 +183,37 @@ The codebase automatically handles Shopify Global ID (GID) formatting. When impl
 
 ## Swapping OAuth Providers
 
-The Workers mode is designed to support any OAuth 2.1 provider with PKCE and JWT. To swap Kinde for another provider:
+Both Vercel and Workers modes support any OAuth 2.1 provider with PKCE and JWT:
 
-1. **Update environment variables** in `wrangler.toml`:
-   - Change `KINDE_DOMAIN`, `KINDE_CLIENT_ID`, etc. to your provider's equivalents
-
-2. **Modify `src/workers/oauth-provider.ts`**:
-   - Look for comments marked "REPLACE THIS SECTION" or "To swap auth providers"
-   - Update token exchange fetch URLs (lines ~125-135)
+1. **Update environment variables** to your provider's equivalents
+2. **Modify `src/shared/auth/jwt-validator.ts`**:
+   - Update JWKS URL to point to your provider's public keys
+   - Adjust issuer and audience claims
+3. **For Workers, also modify `src/workers/oauth-provider.ts`**:
+   - Update token exchange fetch URLs
    - Adjust OAuth parameter names if needed
-
-3. **Modify `src/workers/auth-middleware.ts`**:
-   - Update JWKS URL to point to your provider's public keys (line ~35)
-   - Adjust issuer and audience claims to match your provider (lines ~40-42)
-
-4. **Redeploy**: `wrangler deploy`
+4. **Redeploy**: `vercel deploy` or `wrangler deploy`
 
 Supported providers: Auth0, Okta, Supabase Auth, WorkOS, Clerk, or any OAuth 2.1 provider with RS256 JWT signatures.
 
 ## Key Files for Development
 
-When adding new Shopify tools:
-- Add tool registration in `src/index.ts` (for local mode)
-- Implement Shopify API logic in `src/ShopifyClient/ShopifyClient.ts`
-- Define types in `src/ShopifyClient/ShopifyClientPort.ts`
-- Workers mode will automatically inherit new tools once MCP integration is complete
+**Core shared logic:**
+- `src/shared/shopify-tools.ts` - Tool registration (all platforms)
+- `src/shared/auth/jwt-validator.ts` - JWT validation (Vercel + Workers)
+- `src/ShopifyClient/ShopifyClient.ts` - Shopify API client
+- `src/ShopifyClient/ShopifyClientPort.ts` - Type definitions
 
-When modifying OAuth behavior:
+**Local mode:**
+- `src/local/index.ts` - Entry point
+
+**Vercel mode:**
+- `app/api/mcp/route.ts` - MCP endpoint
+- `app/.well-known/oauth-protected-resource/route.ts` - OAuth metadata
+- `next.config.mjs` - Next.js config
+
+**Workers mode:**
+- `src/workers/worker.ts` - Workers entry point
 - `src/workers/oauth-provider.ts` - Authorization flow
 - `src/workers/auth-middleware.ts` - Token validation
-- `wrangler.toml` - Configuration and secrets
+- `wrangler.toml` - Configuration

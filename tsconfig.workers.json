@@ -1,28 +1,25 @@
 {
-  "extends": "./tsconfig.json",
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "./config/tsconfig.base.json",
   "compilerOptions": {
-    "target": "ES2022",
     "module": "ES2022",
     "moduleResolution": "bundler",
-    "lib": ["ES2022"],
     "outDir": "./build/workers",
     "rootDir": "./src",
-    "strict": true,
-    "esModuleInterop": true,
-    "skipLibCheck": true,
-    "forceConsistentCasingInFileNames": true,
-    "resolveJsonModule": true,
-    "allowSyntheticDefaultImports": true,
     "types": ["@cloudflare/workers-types"],
     "noEmit": false
   },
   "include": [
     "src/workers/**/*",
-    "src/ShopifyClient/**/*"
+    "src/shared/**/*",
+    "src/ShopifyClient/**/*",
+    "src/core/**/*"
   ],
   "exclude": [
     "node_modules",
     "src/__tests__",
-    "src/index.ts"
+    "src/index.ts",
+    "src/local/**/*",
+    "app/**/*"
   ]
 }

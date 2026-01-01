@@ -38,7 +38,7 @@ This Shopify MCP Server can run in two modes:
      "mcpServers": {
        "shopify": {
          "command": "node",
-         "args": ["/absolute/path/to/shopify-mcp-server/build/index.js"],
+         "args": ["/absolute/path/to/shopify-mcp-server/build/local/index.js"],
          "env": {
            "SHOPIFY_ACCESS_TOKEN": "your_access_token",
            "MYSHOPIFY_DOMAIN": "your-store.myshopify.com"
@@ -83,16 +83,16 @@ This Shopify MCP Server can run in two modes:
 
 ```bash
 # Production namespace
-wrangler kv:namespace create "OAUTH_STATE_KV"
+wrangler kv:namespace create "OAUTH_KV"
 
 # Preview namespace for development
-wrangler kv:namespace create "OAUTH_STATE_KV" --preview
+wrangler kv:namespace create "OAUTH_KV" --preview
 ```
 
 Copy the returned IDs into `wrangler.toml`:
 ```toml
 [[kv_namespaces]]
-binding = "OAUTH_STATE_KV"
+binding = "OAUTH_KV"
 id = "your_production_id_here"
 preview_id = "your_preview_id_here"
 ```
@@ -203,7 +203,7 @@ Should return status and endpoint information.
 
 ### "Invalid or expired state" error
 - KV namespace not properly configured
-- Check `wrangler.toml` KV namespace IDs
+- Check `wrangler.toml` KV namespace IDs for `OAUTH_KV` binding
 - Verify KV namespace exists: `wrangler kv:namespace list`
 
 ### "User not authorized" error

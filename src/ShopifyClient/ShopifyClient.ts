@@ -194,6 +194,15 @@ export class ShopifyClient implements ShopifyClientPort {
         });
       }
 
+      // Handle empty responses (204 No Content or empty body)
+      // DELETE operations often return 204 with no body
+      if (response.status === 204 || response.headers.get('content-length') === '0') {
+        return {
+          data: {} as T,
+          headers: response.headers,
+        };
+      }
+
       const responseData = await response.json() as T;
       return {
         data: responseData,
@@ -937,10 +946,12 @@ export class ShopifyClient implements ShopifyClientPort {
     queryParams: ShopifyLoadOrderQueryParams
   ): Promise<ShopifyOrder> {
     const myshopifyDomain = await this.getMyShopifyDomain(accessToken, shop);
+    // REST API requires numeric ID, extract from GID if provided
+    const numericOrderId = this.extractNumericId(queryParams.orderId);
 
     const res = await this.shopifyHTTPRequest<{ order: ShopifyOrder }>({
       method: "GET",
-      url: `https://${myshopifyDomain}/admin/api/${this.SHOPIFY_API_VERSION}/orders/${queryParams.orderId}.json`,
+      url: `https://${myshopifyDomain}/admin/api/${this.SHOPIFY_API_VERSION}/orders/${numericOrderId}.json`,
       accessToken,
       params: {
         fields: this.getOrdersFields(queryParams.fields),
@@ -1093,13 +1104,15 @@ export class ShopifyClient implements ShopifyClientPort {
     afterCursor?: string
   ): Promise<LoadProductsResponse> {
     const myshopifyDomain = await this.getMyShopifyDomain(accessToken, shop);
+    // Normalize to GID format (accepts both numeric and GID)
+    const normalizedCollectionId = this.ensureGid(collectionId, 'Collection');
 
     const graphqlQuery = gql`
       {
         shop {
           currencyCode
         }
-        collection(id: "gid://shopify/Collection/${collectionId}") {
+        collection(id: "${normalizedCollectionId}") {
           products(
             first: ${limit}${afterCursor ? `, after: "${afterCursor}"` : ""}
           ) {
@@ -1216,13 +1229,15 @@ export class ShopifyClient implements ShopifyClientPort {
     variantIds: string[]
   ): Promise<LoadVariantsByIdResponse> {
     const myshopifyDomain = await this.getMyShopifyDomain(accessToken, shop);
+    // Normalize all IDs to GID format (accepts both numeric and GID)
+    const normalizedIds = variantIds.map(id => this.ensureGid(id, 'ProductVariant'));
 
     const graphqlQuery = gql`
       {
         shop {
           currencyCode
         }
-        nodes(ids: ${JSON.stringify(variantIds)}) {
+        nodes(ids: ${JSON.stringify(normalizedIds)}) {
           __typename
           ... on ProductVariant {
             ${productVariantsFragment}
@@ -1338,6 +1353,9 @@ export class ShopifyClient implements ShopifyClientPort {
     draftOrderId: string,
     variantId: string
   ): Promise<CompleteDraftOrderResponse> {
+    // Normalize draft order ID to GID format (accepts both numeric and GID)
+    const normalizedDraftOrderId = this.ensureGid(draftOrderId, 'DraftOrder');
+
     // First, load the variant to check if it's available for sale
     const variantResult = await this.loadVariantsByIds(accessToken, shop, [
       variantId,
@@ -1404,7 +1422,7 @@ export class ShopifyClient implements ShopifyClientPort {
       accessToken,
       query: graphqlQuery,
       variables: {
-        id: draftOrderId,
+        id: normalizedDraftOrderId,
       },
     });
 
@@ -1433,13 +1451,15 @@ export class ShopifyClient implements ShopifyClientPort {
     productIds: string[]
   ): Promise<LoadProductsResponse> {
     const myshopifyDomain = await this.getMyShopifyDomain(accessToken, shop);
+    // Normalize all IDs to GID format (accepts both numeric and GID)
+    const normalizedIds = productIds.map(id => this.ensureGid(id, 'Product'));
 
     const graphqlQuery = gql`
       {
         shop {
           currencyCode
         }
-        nodes(ids: ${JSON.stringify(productIds)}) {
+        nodes(ids: ${JSON.stringify(normalizedIds)}) {
           __typename
           ... on Product {
             ${productFragment}
@@ -1546,7 +1566,8 @@ export class ShopifyClient implements ShopifyClientPort {
       accessToken,
       query: graphqlQuery,
       variables: {
-        id: `gid://shopify/Customer/${externalCustomerId}`,
+        // Normalize to GID format (accepts both numeric and GID)
+        id: this.ensureGid(externalCustomerId, 'Customer'),
         tags,
       },
     });
@@ -2277,10 +2298,11 @@ export class ShopifyClient implements ShopifyClientPort {
   }
 
   /**
-   * Adds media files to a product after uploading them
+   * Adds media files to a product using productUpdate mutation.
+   * Migrated from deprecated productCreateMedia per Shopify API 2025-10.
    * @param accessToken - Shopify API access token
    * @param shop - Shop domain
-   * @param productId - ID of the product to add media to
+   * @param productId - ID of the product to add media to (accepts numeric or GID)
    * @param media - Array of media configurations
    * @returns Promise with created media data and any errors
    */
@@ -2291,28 +2313,37 @@ export class ShopifyClient implements ShopifyClientPort {
     media: CreateMediaInput[]
   ): Promise<ProductCreateMediaResponse> {
     const myshopifyDomain = await this.getMyShopifyDomain(accessToken, shop);
+    // Normalize product ID to GID format (accepts both numeric and GID)
+    const normalizedProductId = this.ensureGid(productId, 'Product');
 
+    // Use productUpdate mutation instead of deprecated productCreateMedia
     const graphqlQuery = gql`
-      mutation ProductCreateMedia($media: [CreateMediaInput!]!, $productId: ID!) {
-        productCreateMedia(media: $media, productId: $productId) {
-          media {
-            alt
-            mediaContentType
-            status
-          }
-          mediaUserErrors {
-            field
-            message
-          }
+      mutation ProductUpdateWithMedia($product: ProductUpdateInput!, $media: [CreateMediaInput!]) {
+        productUpdate(product: $product, media: $media) {
           product {
             id
+            media(first: 10) {
+              nodes {
+                alt
+                mediaContentType
+                ... on MediaImage {
+                  image {
+                    url
+                  }
+                }
+              }
+            }
+          }
+          userErrors {
+            field
+            message
           }
         }
       }
     `;
 
     const variables = {
-      productId,
+      product: { id: normalizedProductId },
       media: media.map(m => ({
         alt: m.alt,
         mediaContentType: m.mediaContentType,
@@ -2322,16 +2353,17 @@ export class ShopifyClient implements ShopifyClientPort {
 
     const res = await this.shopifyGraphqlRequest<{
       data: {
-        productCreateMedia: {
-          media: Array<{
-            alt?: string;
-            mediaContentType: string;
-            status: string;
-          }>;
-          mediaUserErrors: UserError[];
+        productUpdate: {
           product: {
             id: string;
+            media: {
+              nodes: Array<{
+                alt?: string;
+                mediaContentType: string;
+              }>;
+            };
           };
+          userErrors: UserError[];
         };
       };
     }>({
@@ -2341,12 +2373,18 @@ export class ShopifyClient implements ShopifyClientPort {
       variables
     });
 
-    const mediaData = res.data.data.productCreateMedia.media;
-    const mediaUserErrors = res.data.data.productCreateMedia.mediaUserErrors;
-    const product = res.data.data.productCreateMedia.product;
+    const product = res.data.data.productUpdate.product;
+    const userErrors = res.data.data.productUpdate.userErrors;
+    // Transform media nodes to match expected response format
+    // Note: productUpdate doesn't return upload status; media may still be processing
+    const mediaData = product?.media?.nodes?.map(node => ({
+      alt: node.alt,
+      mediaContentType: node.mediaContentType,
+      status: "PROCESSING" // Accurate default since uploads are async
+    })) || [];
 
-    if (mediaUserErrors.length > 0) {
-      throw getGraphqlShopifyUserError(mediaUserErrors, {
+    if (userErrors && userErrors.length > 0) {
+      throw getGraphqlShopifyUserError(userErrors, {
         shop,
         productId,
         media
@@ -2355,8 +2393,8 @@ export class ShopifyClient implements ShopifyClientPort {
 
     return {
       media: mediaData,
-      mediaUserErrors,
-      product
+      mediaUserErrors: userErrors || [],
+      product: { id: product?.id || normalizedProductId }
     };
   }
 
@@ -2666,6 +2704,18 @@ export class ShopifyClient implements ShopifyClientPort {
       return id;
     }
     return `gid://shopify/${type}/${id}`;
+  }
+
+  /**
+   * Extracts numeric ID from a GID or returns the ID as-is if already numeric.
+   * Used for REST API endpoints that only accept numeric IDs.
+   */
+  public extractNumericId(id: string): string {
+    if (id.startsWith('gid://shopify/')) {
+      const parts = id.split('/');
+      return parts[parts.length - 1] || id;
+    }
+    return id;
   }
 
   private inferResourceType(ownerId: string): string {

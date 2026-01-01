@@ -2,15 +2,16 @@
 
 > 🔧 This is a fork of the original [shopify-mcp-server](https://github.com/amir-bengherbi/shopify-mcp-server) by Amir Bengherbi.
 
-MCP Server for Shopify API, enabling interaction with store data through GraphQL API. This fork includes additional tools for product and collection management, plus **remote deployment with OAuth authentication**.
+MCP Server for Shopify API, enabling interaction with store data through GraphQL API. This fork includes additional tools for product and collection management, plus **multi-platform remote deployment with OAuth authentication**.
 
 ## 🚀 What's New in v2.0
 
 This major update adds:
-- **🌐 Remote deployment**: Deploy to Cloudflare Workers with OAuth 2.1
-- **🔐 Kinde Auth integration**: Secure multi-user access (easily swappable for other OAuth providers)
-- **📦 Dual-mode operation**: Run locally OR deploy remotely
-- **✨ Updated dependencies**: Latest MCP SDK (1.19.1), TypeScript 5.9, Zod 3.25
+- **🌐 Multi-platform deployment**: Deploy to **Vercel** (Next.js 16) or **Cloudflare Workers**
+- **🔐 Kinde Auth integration**: Secure multi-user access via OAuth 2.1 (easily swappable)
+- **📦 Triple-mode operation**: Run locally, deploy to Vercel, or deploy to Cloudflare
+- **✨ Updated dependencies**: MCP SDK 1.24.3, Next.js 16, TypeScript 5.9, Zod 3.25
+- **🎯 Poke.com compatible**: Full Streamable HTTP transport support
 - **🛠️ 25 comprehensive tools**: Enhanced product, collection, customer, and order management
 - **🎯 API version 2025-10**: Uses latest Shopify GraphQL Admin API
 - **📝 Enhanced tool descriptions**: Comprehensive parameter guidance with examples, constraints, and cross-tool references following MCP best practices
@@ -263,7 +264,7 @@ Add to `claude_desktop_config.json`:
   "mcpServers": {
     "shopify": {
       "command": "node",
-      "args": ["/path/to/shopify-mcp-server/build/index.js"],
+      "args": ["/path/to/shopify-mcp-server/build/local/index.js"],
       "env": {
         "SHOPIFY_ACCESS_TOKEN": "your_token",
         "MYSHOPIFY_DOMAIN": "your-store.myshopify.com"
@@ -273,9 +274,43 @@ Add to `claude_desktop_config.json`:
 }
 ```
 
-### Option 2: Remote Mode (Cloudflare Workers + OAuth)
+### Option 2: Vercel (Next.js 16 + OAuth) - Recommended
 
-Best for team access, remote availability, and secure multi-user scenarios.
+Best for team access, Poke.com compatibility, and serverless deployment.
+
+**Quick Start:**
+```bash
+git clone https://github.com/ipvr9/shopify-mcp-server
+cd shopify-mcp-server
+npm install
+
+# Set environment variables in Vercel dashboard:
+# - SHOPIFY_ACCESS_TOKEN
+# - MYSHOPIFY_DOMAIN
+# - KINDE_DOMAIN
+# - KINDE_AUDIENCE
+# - ALLOWED_USERS (optional)
+
+vercel deploy
+```
+
+**Connect with Poke.com or Claude Desktop:**
+```json
+{
+  "mcpServers": {
+    "shopify": {
+      "url": "https://your-project.vercel.app/api/mcp",
+      "transport": "streamable-http"
+    }
+  }
+}
+```
+
+The OAuth metadata endpoint at `/.well-known/oauth-protected-resource` enables automatic authentication discovery.
+
+### Option 3: Cloudflare Workers + OAuth
+
+Best for edge computing, low latency, and Cloudflare ecosystem integration.
 
 **Quick Start:**
 ```bash
@@ -286,6 +321,7 @@ npm install
 # Set up Kinde Auth and configure wrangler.toml
 # See DEPLOYMENT.md for detailed instructions
 
+npm run build:workers
 wrangler deploy
 ```
 
@@ -413,14 +449,21 @@ npm run deploy
 ## Dependencies
 
 ### Core
-- `@modelcontextprotocol/sdk` (^1.19.1) - MCP protocol implementation
+- `@modelcontextprotocol/sdk` (^1.24.3) - MCP protocol implementation with Streamable HTTP
 - `zod` (^3.25.76) - Runtime type validation
 - `graphql` (^16.11.0) - GraphQL type definitions
+- `jose` (^6.1.0) - JWT verification (cross-platform)
 
-### Workers (Remote Mode)
-- `jose` (^5.9.6) - JWT verification
+### Vercel (Next.js)
+- `next` (^16.0.8) - Next.js 16 with Turbopack
+- `react` (^19.2.1) - React 19
+- `mcp-handler` (^1.0.0) - Vercel MCP handler
+
+### Cloudflare Workers
+- `@cloudflare/workers-oauth-provider` (^0.0.11) - OAuth provider
+- `agents` (^0.2.24) - Cloudflare Agents framework
+- `hono` (^4.9.9) - HTTP framework
 - `wrangler` (^3.100.0) - Cloudflare Workers CLI
-- `@cloudflare/workers-types` (^4.20250401.0) - TypeScript types
 
 ## Architecture
 
@@ -429,7 +472,14 @@ npm run deploy
 Claude Desktop → stdio → MCP Server → Shopify GraphQL API
 ```
 
-### Remote Mode
+### Vercel Mode
+```
+Poke.com/Claude → Streamable HTTP → Next.js API Route → Shopify GraphQL API
+                        ↓
+                  Kinde Auth (JWT via JWKS)
+```
+
+### Cloudflare Workers Mode
 ```
 Claude Desktop → HTTPS + OAuth → Cloudflare Workers → Shopify GraphQL API
                       ↓

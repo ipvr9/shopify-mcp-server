@@ -9,6 +9,8 @@ node_modules
 # Build output
 build
 dist
+.next/
+tsconfig.tsbuildinfo
 
 # Wrangler
 .wrangler/

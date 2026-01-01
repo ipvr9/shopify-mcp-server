@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "Node16",
+    "moduleResolution": "Node16",
+    "outDir": "../build/local",
+    "rootDir": "../src",
+    "types": ["node"]
+  },
+  "include": [
+    "../src/local/**/*",
+    "../src/shared/**/*",
+    "../src/ShopifyClient/**/*",
+    "../src/core/**/*"
+  ],
+  "exclude": [
+    "../src/workers/**/*",
+    "../src/__tests__/**/*"
+  ]
+}

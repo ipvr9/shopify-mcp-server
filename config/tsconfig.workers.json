@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "outDir": "../build/workers",
+    "rootDir": "../src",
+    "types": ["@cloudflare/workers-types"]
+  },
+  "include": [
+    "../src/workers/**/*",
+    "../src/shared/**/*",
+    "../src/ShopifyClient/**/*",
+    "../src/core/**/*"
+  ],
+  "exclude": [
+    "../src/local/**/*",
+    "../src/index.ts",
+    "../src/__tests__/**/*"
+  ]
+}
